@@ -18,6 +18,7 @@ canvas.near{cursor:grab}canvas.held{cursor:grabbing}
 #hint.off{opacity:0}
 .heart{position:absolute;width:30px;margin:-15px;pointer-events:none;animation:up 1.1s ease-out forwards}
 @keyframes up{0%{transform:scale(.2)}25%{transform:translateY(-20px) scale(1.1)}100%{transform:translate(var(--x),-130px) scale(.9);opacity:0}}
+body.real nav{display:none}
 nav{background:#fff;padding:10px 0 max(12px,env(safe-area-inset-bottom))}
 nav div{display:flex;gap:8px;overflow-x:auto;padding:4px max(16px,calc(50vw - 340px));scrollbar-width:none}
 button{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:14px;background:none;color:#5b6a73;font:inherit;font-weight:600;cursor:pointer}
@@ -377,10 +378,26 @@ function menu() {
   buttons('tabs', Object.entries(MENU).map(([k, v]) => [k, v[0]]), tab, k => tab = k);
   buttons('items', Object.entries(MENU[tab][1]), look[tab], k => { look[tab] = k; rebuild(); s.sv += 3; s.touched = s.t; s.love = s.t + .8; if (s.ground) s.y = support(); });
 }
+// Открыли из карточки бота: показываем настоящий облик, например kid_santa_0_bow_0. Больше ничего из ссылки не читаем.
+const wanted = (new URLSearchParams(location.search).get('tgWebAppStartParam') || '').split('_').map(v => v === '0' ? '' : v);
+const slots = Object.keys(MENU);
+if (wanted.length === slots.length && wanted.every((v, i) => Object.hasOwn(MENU[slots[i]][1], v))) {
+  slots.forEach((k, i) => look[k] = wanted[i]);
+  document.body.classList.add('real');
+}
+// Просим Telegram не закрывать окно, когда серийчика тянут вниз.
+const tell = (eventType, eventData = {}) => {
+  try {
+    if (window.TelegramWebviewProxy) window.TelegramWebviewProxy.postEvent(eventType, JSON.stringify(eventData));
+    else if (window.external && 'notify' in window.external) window.external.notify(JSON.stringify({eventType, eventData}));
+    else if (window.parent !== window) window.parent.postMessage(JSON.stringify({eventType, eventData}), '*');
+  } catch (e) { /* старый Telegram: окно просто останется с обычными жестами */ }
+};
+tell('web_app_setup_swipe_behavior', {allow_vertical_swipe: false});
 menu(); rebuild(); resize(); s.y = support();
 new ResizeObserver(resize).observe($('stage'));
 window.toy = {s, look, rebuild, advance, draw, parts: () => parts};
-requestAnimationFrame(t => { last = t; frame(t); });
+requestAnimationFrame(t => { last = t; frame(t); tell('web_app_ready'); });
 }
 </script>
 </body>
