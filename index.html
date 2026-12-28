@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Живой серийчик</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;overflow:hidden;background:#2f9c95;color:#1d2b33;
+  font:16px/1.4 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+main{position:relative;flex:1;overflow:hidden}
+#back,#back svg,canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+canvas{touch-action:none;cursor:default}
+canvas.near{cursor:grab}canvas.held{cursor:grabbing}
+#hint{position:absolute;left:16px;right:16px;top:20px;margin:0;text-align:center;font-size:22px;font-weight:700;color:#fff;
+  text-shadow:0 1px 6px #0007;pointer-events:none;transition:opacity .5s}
+#hint.off{opacity:0}
+.heart{position:absolute;width:30px;margin:-15px;pointer-events:none;animation:up 1.1s ease-out forwards}
+@keyframes up{0%{transform:scale(.2)}25%{transform:translateY(-20px) scale(1.1)}100%{transform:translate(var(--x),-130px) scale(.9);opacity:0}}
+nav{background:#fff;padding:10px 0 max(12px,env(safe-area-inset-bottom))}
+nav div{display:flex;gap:8px;overflow-x:auto;padding:4px max(16px,calc(50vw - 340px));scrollbar-width:none}
+button{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:14px;background:none;color:#5b6a73;font:inherit;font-weight:600;cursor:pointer}
+#tabs button[aria-pressed=true]{color:#1d2b33;box-shadow:inset 0 -3px #ff6a2c;border-radius:0}
+#items button{background:#eef2f3;color:#1d2b33}
+#items button[aria-pressed=true]{background:#ff6a2c;color:#2a0f05}
+@media(max-width:480px){#tabs{gap:0;justify-content:space-between}#tabs button{padding:0 9px}}
+button:focus-visible{outline:3px solid #1d2b33;outline-offset:-3px}
+</style>
+</head>
+<body>
+<main id="stage"><div id="back"></div><canvas id="c" aria-label="Серийчик: его можно тянуть, бросать и гладить"></canvas>
+<p id="hint">Потяни меня!</p></main>
+<nav aria-label="Облик и одежда"><div id="tabs"></div><div id="items"></div></nav>
+<script>
+{
+const BACKS = {"": "<svg viewBox=\"0 0 800 600\" preserveAspectRatio=\"xMidYMax slice\" aria-hidden=\"true\"><rect width=\"800\" height=\"600\" fill=\"#2f9c95\"/><circle cx=\"400\" cy=\"330\" r=\"270\" fill=\"#45b0a6\"/><circle cx=\"400\" cy=\"340\" r=\"190\" fill=\"#5cc0b3\"/><ellipse cx=\"400\" cy=\"610\" rx=\"640\" ry=\"130\" fill=\"#c9efdc\"/></svg>", "tree": "<svg viewBox=\"0 0 800 600\" preserveAspectRatio=\"xMinYMax slice\" aria-hidden=\"true\"><rect width=\"800\" height=\"600\" fill=\"#27457f\"/><circle cx=\"0\" cy=\"0\" r=\"2\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"137\" cy=\"89\" r=\"3\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"274\" cy=\"178\" r=\"4\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"411\" cy=\"267\" r=\"2\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"548\" cy=\"356\" r=\"3\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"685\" cy=\"445\" r=\"4\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"22\" cy=\"64\" r=\"2\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"159\" cy=\"153\" r=\"3\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"296\" cy=\"242\" r=\"4\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"433\" cy=\"331\" r=\"2\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"570\" cy=\"420\" r=\"3\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"707\" cy=\"39\" r=\"4\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"44\" cy=\"128\" r=\"2\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"181\" cy=\"217\" r=\"3\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"318\" cy=\"306\" r=\"4\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"455\" cy=\"395\" r=\"2\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"592\" cy=\"14\" r=\"3\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"729\" cy=\"103\" r=\"4\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"66\" cy=\"192\" r=\"2\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"203\" cy=\"281\" r=\"3\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"340\" cy=\"370\" r=\"4\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"477\" cy=\"459\" r=\"2\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"614\" cy=\"78\" r=\"3\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"751\" cy=\"167\" r=\"4\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"88\" cy=\"256\" r=\"2\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"225\" cy=\"345\" r=\"3\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"362\" cy=\"434\" r=\"4\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"499\" cy=\"53\" r=\"2\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"636\" cy=\"142\" r=\"3\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"773\" cy=\"231\" r=\"4\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"110\" cy=\"320\" r=\"2\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"247\" cy=\"409\" r=\"3\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"384\" cy=\"28\" r=\"4\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"521\" cy=\"117\" r=\"2\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"658\" cy=\"206\" r=\"3\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"795\" cy=\"295\" r=\"4\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"132\" cy=\"384\" r=\"2\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"269\" cy=\"3\" r=\"3\" fill=\"#fff\" opacity=\".85\"/><ellipse cx=\"400\" cy=\"600\" rx=\"560\" ry=\"130\" fill=\"#f3f8ff\"/><rect x=\"116\" y=\"455\" width=\"28\" height=\"50\" fill=\"#7a4a2b\"/><path d=\"M130,330 L25,460 H235 Z\" fill=\"#1f7a4d\"/><path d=\"M130,255 L45,385 H215 Z\" fill=\"#25905b\"/><path d=\"M130,185 L68,315 H192 Z\" fill=\"#2ca769\"/><circle cx=\"110\" cy=\"290\" r=\"9\" fill=\"#ffd034\"/><circle cx=\"150\" cy=\"270\" r=\"9\" fill=\"#ff5a6e\"/><circle cx=\"90\" cy=\"365\" r=\"9\" fill=\"#5cc8ff\"/><circle cx=\"165\" cy=\"355\" r=\"9\" fill=\"#ffd034\"/><circle cx=\"75\" cy=\"440\" r=\"9\" fill=\"#ff5a6e\"/><circle cx=\"130\" cy=\"425\" r=\"9\" fill=\"#ffd034\"/><circle cx=\"190\" cy=\"438\" r=\"9\" fill=\"#5cc8ff\"/><path d=\"M130,150 L138,174 L163,174 L143,189 L150,213 L130,199 L110,213 L117,189 L97,174 L122,174 Z\" fill=\"#ffd034\"/></svg>", "beach": "<svg viewBox=\"0 0 800 600\" preserveAspectRatio=\"xMinYMax slice\" aria-hidden=\"true\"><rect width=\"800\" height=\"600\" fill=\"#9fdcff\"/><circle cx=\"690\" cy=\"95\" r=\"52\" fill=\"#ffd84d\"/><rect y=\"330\" width=\"800\" height=\"150\" fill=\"#2fa8d8\"/><path d=\"M0,350 q40,-16 80,0 t80,0 t80,0 t80,0 t80,0 t80,0 t80,0 t80,0 t80,0 t80,0\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\" opacity=\".6\"/><ellipse cx=\"400\" cy=\"600\" rx=\"620\" ry=\"170\" fill=\"#ffe2a3\"/><path d=\"M104,480 Q132,330 112,186 L126,186 Q152,330 134,480 Z\" fill=\"#a8703f\"/><path d=\"M118,190 Q60,120 -10,190 Q60,165 118,190 Z\" fill=\"#2ca769\"/><path d=\"M118,190 Q180,110 250,185 Q180,155 118,190 Z\" fill=\"#2ca769\"/><path d=\"M118,190 Q70,80 30,80 Q70,125 118,190 Z\" fill=\"#2ca769\"/><path d=\"M118,190 Q165,70 215,85 Q165,115 118,190 Z\" fill=\"#2ca769\"/></svg>", "space": "<svg viewBox=\"0 0 800 600\" preserveAspectRatio=\"xMinYMax slice\" aria-hidden=\"true\"><rect width=\"800\" height=\"600\" fill=\"#1a1440\"/><circle cx=\"0\" cy=\"0\" r=\"1.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"137\" cy=\"89\" r=\"2.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"274\" cy=\"178\" r=\"3.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"411\" cy=\"267\" r=\"1.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"548\" cy=\"356\" r=\"2.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"685\" cy=\"445\" r=\"3.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"22\" cy=\"64\" r=\"1.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"159\" cy=\"153\" r=\"2.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"296\" cy=\"242\" r=\"3.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"433\" cy=\"331\" r=\"1.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"570\" cy=\"420\" r=\"2.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"707\" cy=\"39\" r=\"3.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"44\" cy=\"128\" r=\"1.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"181\" cy=\"217\" r=\"2.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"318\" cy=\"306\" r=\"3.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"455\" cy=\"395\" r=\"1.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"592\" cy=\"14\" r=\"2.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"729\" cy=\"103\" r=\"3.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"66\" cy=\"192\" r=\"1.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"203\" cy=\"281\" r=\"2.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"340\" cy=\"370\" r=\"3.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"477\" cy=\"459\" r=\"1.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"614\" cy=\"78\" r=\"2.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"751\" cy=\"167\" r=\"3.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"88\" cy=\"256\" r=\"1.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"225\" cy=\"345\" r=\"2.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"362\" cy=\"434\" r=\"3.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"499\" cy=\"53\" r=\"1.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"636\" cy=\"142\" r=\"2.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"773\" cy=\"231\" r=\"3.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"110\" cy=\"320\" r=\"1.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"247\" cy=\"409\" r=\"2.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"384\" cy=\"28\" r=\"3.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"521\" cy=\"117\" r=\"1.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"658\" cy=\"206\" r=\"2.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"795\" cy=\"295\" r=\"3.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"132\" cy=\"384\" r=\"1.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"269\" cy=\"3\" r=\"2.5\" fill=\"#fff\" opacity=\".85\"/><circle cx=\"125\" cy=\"150\" r=\"66\" fill=\"#e58a4e\"/><path d=\"M62,170 Q125,190 188,136\" stroke=\"#c96f36\" stroke-width=\"12\" fill=\"none\"/><ellipse cx=\"125\" cy=\"150\" rx=\"112\" ry=\"24\" transform=\"rotate(-18 125 150)\" fill=\"none\" stroke=\"#ffd9a0\" stroke-width=\"9\"/><circle cx=\"690\" cy=\"330\" r=\"30\" fill=\"#6fc3df\"/><ellipse cx=\"400\" cy=\"610\" rx=\"600\" ry=\"130\" fill=\"#8d87a8\"/><ellipse cx=\"190\" cy=\"545\" rx=\"44\" ry=\"11\" fill=\"#6f698c\"/><ellipse cx=\"640\" cy=\"555\" rx=\"56\" ry=\"13\" fill=\"#6f698c\"/></svg>"};
+const $ = id => document.getElementById(id), {sin, cos, PI, hypot, sqrt, abs, min, max, exp} = Math;
+const clamp = (x, a, b) => max(a, min(b, x)), mix = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
+
+// ---------- фигуры ----------
+const FOOT = -1.62, DEPTH = .92;
+const curve = (pts, t) => {               // плавная линия через точки
+  const n = pts.length - 1, k = min(n - 1, Math.floor(t * n)), f = t * n - k;
+  const [a, b, c, d] = [pts[max(0, k - 1)], pts[k], pts[k + 1], pts[min(n, k + 2)]];
+  return b.map((_, i) => .5 * (2 * b[i] + (c[i] - a[i]) * f + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * f * f
+    + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * f * f * f));
+};
+const LOW = [[-1.5, 0], [-1.49, .5], [-1.36, .86], [-1.05, 1.12], [-.55, 1.25], [-.05, 1.2], [.35, 1.03]];
+const OPEN = [...LOW, [.75, .78], [1.15, .5], [1.55, .26], [1.88, .1], [2.05, 0]];
+const HATTED = [...LOW, [.65, .82], [.88, .5], [.98, 0]];
+const radius = (y, pts = OPEN) => {        // толщина тела на высоте y
+  let a = 0, b = 1;
+  for (let i = 0; i < 22; i++) { const m = (a + b) / 2; curve(pts, m)[0] < y ? a = m : b = m; }
+  return max(0, curve(pts, a)[1]);
+};
+const grid = (nu, nv, f, color, flat = f, loop = false) => {   // flat — та же фигура без зубцов, по ней считается свет
+  const p = [], n = [], c = [], idx = [];
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const u = i / nu, v = j / nv, q = f(u, v), w = loop ? v : clamp(v, .004, .996), e = .002;
+    const a = flat(u - e, w), b = flat(u + e, w), s = flat(u, w - e), t = flat(u, w + e);
+    const A = b.map((x, k) => x - a[k]), B = t.map((x, k) => x - s[k]);
+    const N = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]], l = hypot(...N) || 1;
+    p.push(...q); n.push(...N.map(x => x / l)); c.push(...(typeof color === 'function' ? color(q, u, v) : color));
+    if (i < nu && j < nv) { const k = j * (nu + 1) + i; idx.push(k, k + 1, k + nu + 1, k + 1, k + nu + 2, k + nu + 1); }
+  }
+  return {p, n, c, idx};
+};
+const join = (...ms) => ms.flat().reduce((o, m) => {
+  const k = o.p.length / 3;
+  for (const key of ['p', 'n', 'c']) for (const x of m[key]) o[key].push(x);
+  for (const i of m.idx) o.idx.push(i + k);
+  return o;
+}, {p: [], n: [], c: [], idx: []});
+const lathe = (pts, color, {nu = 56, nv = 48, wave, wide = 1} = {}) => {
+  const flat = (u, v) => { const [y, r] = curve(pts, v), a = u * 2 * PI, k = max(0, r) * wide; return [sin(a) * k, y, cos(a) * k * DEPTH]; };
+  return grid(nu, nv, wave ? (u, v) => { const q = flat(u, v); q[1] += wave(u, v); return q; } : flat, color, flat);
+};
+const ell = ([x, y, z], [a, b, c], color, ry = 0, rx = 0, n = 20) => grid(n, n, (u, v) => {
+  const t = u * 2 * PI, f = v * PI, X = a * sin(f) * sin(t), Y = b * cos(f), Z = c * sin(f) * cos(t);
+  const Y1 = Y * cos(rx) - Z * sin(rx), Z1 = Y * sin(rx) + Z * cos(rx);
+  return [x + X * cos(ry) + Z1 * sin(ry), y + Y1, z - X * sin(ry) + Z1 * cos(ry)];
+}, color);
+const tube = (at, r, color, nv = 28, nu = 14, loop = false) => grid(nu, nv, (u, v) => {
+  const o = at(v), e = .004, a = at(loop ? v - e : max(0, v - e)), b = at(loop ? v + e : min(1, v + e));
+  let T = b.map((x, i) => x - a[i]), l = hypot(...T) || 1; T = T.map(x => x / l);
+  const ref = abs(T[2]) < .9 ? [0, 0, 1] : [0, 1, 0];
+  let S = [T[1] * ref[2] - T[2] * ref[1], T[2] * ref[0] - T[0] * ref[2], T[0] * ref[1] - T[1] * ref[0]];
+  l = hypot(...S); S = S.map(x => x / l);
+  const Q = [T[1] * S[2] - T[2] * S[1], T[2] * S[0] - T[0] * S[2], T[0] * S[1] - T[1] * S[0]];
+  const R = typeof r === 'function' ? r(v) : r, A = u * 2 * PI;
+  return o.map((x, i) => x + R * (cos(A) * S[i] + sin(A) * Q[i]));
+}, color, undefined, loop);
+const path = pts => t => curve(pts, t);
+const ring = (y, R, r, color, tilt = 0) => tube(t => [sin(t * 2 * PI) * R, y + tilt * cos(t * 2 * PI), cos(t * 2 * PI) * R * DEPTH], r, color, 64, 14, true);
+const onFace = (x, y, lift = 0) => {       // точка на лице и куда она смотрит
+  const at = (x, y) => DEPTH * sqrt(max(0, radius(y) ** 2 - x * x)), e = .02;
+  let N = [-(at(x + e, y) - at(x - e, y)) / (2 * e), -(at(x, y + e) - at(x, y - e)) / (2 * e), 1];
+  const l = hypot(...N); N = N.map(v => v / l);
+  return {p: [x + N[0] * lift, y + N[1] * lift, at(x, y) + N[2] * lift], ry: Math.atan2(N[0], N[2]), rx: -Math.asin(N[1])};
+};
+const patch = (x, y, size, color, lift = 0) => { const f = onFace(x, y, lift); return ell(f.p, size, color, f.ry, f.rx); };
+const arc = (x, y, w, h) => [0, 1, 2, 3, 4, 5, 6].map(i => { const a = i / 3 - 1; return [x + a * w, y + h * (1 - a * a)]; });   // дуга: h > 0 — горкой
+const line = (pts, r = .042, color = INK) => tube(t => { const [x, y] = curve(pts, t); return onFace(x, y, .02).p; }, v => r * sqrt(max(0, 1 - (2 * v - 1) ** 8)), color, 22, 10);
+
+const INK = hex('#43202b'), WHITE = [1, 1, 1], EYE = [.43, -.2], STAGES = {egg: .92, baby: .8, kid: .95, adult: 1.08, legend: 1.12};
+const flame = ([x, y, z]) => {
+  const t = clamp((y + 1.5) / 3.4, 0, 1);
+  const base = t < .5 ? blend(hex('#ffae33'), hex('#ff7f27'), t * 2) : blend(hex('#ff7f27'), hex('#f8421f'), t * 2 - 1);
+  const b = z > 0 ? 1 - smooth(.72, 1.05, hypot(x / .82, (y + .78) / .78)) : 0;
+  return blend(base, hex('#ffe59c'), b * .9);
+};
+const zig = (u, n) => abs((u * n % 1 + 1) % 1 * 2 - 1);
+const shell = ([x, y, z]) => blend(hex('#fff3dd'), hex('#ffc48f'), smooth(.36, .5, sin(x * 5.1 + 1) * sin(y * 6.3) * sin(z * 4.7 + 2)));
+
+const HATS = {
+  santa: () => join(tube(path([[0, .5, 0], [0, .95, 0], [.2, 1.45, 0], [.72, 1.62, .05], [1.15, 1.25, .1]]), v => mix(1, .14, v ** .8), hex('#e23744'), 40, 40),
+    ring(.55, 1.0, .17, WHITE), ell([1.2, 1.13, .1], [.22, .22, .22], WHITE)),
+  cap: () => join(lathe([[.42, 1.06], [.7, 1.02], [1.02, .8], [1.22, .4], [1.27, 0]], hex('#3d7de0')),
+    ell([0, .44, 1.15], [.8, .08, .62], hex('#2a5fb5'), 0, .42), ell([0, 1.28, 0], [.12, .08, .12], hex('#2a5fb5'))),
+  party: () => join(lathe([[.66, .74], [1.1, .52], [1.55, .29], [2.1, .02]], ([, y]) => (y * 3.2 % 1 < .5 ? hex('#8b5cf6') : hex('#ffd034')), {nv: 90}),
+    ring(.68, .74, .07, hex('#ff7ab0')), ell([0, 2.14, 0], [.2, .2, .2], hex('#ff7ab0'))),
+  shell: () => lathe([[.6, 1.0], [.9, .93], [1.2, .7], [1.38, .36], [1.44, 0]], shell, {nu: 96, wave: (u, v) => (1 - v) ** 3 * (zig(u, 9) * .3 - .2)}),
+  crown: () => join(lathe([[.78, .86], [.95, .86], [1.12, .9]], hex('#ffc928'), {nu: 120, nv: 10, wave: (u, v) => v * zig(u, 6) * .42}), ring(.8, .87, .07, hex('#eba513')),
+    [0, 1, 2, 3, 4, 5].map(i => { const a = i * PI / 3; return ell([sin(a) * .9, .95, cos(a) * .83], [.09, .09, .09], hex(i % 2 ? '#4aa8e8' : '#ef4f6b')); }))
+};
+const temples = color => [-1, 1].map(s => tube(path([[s * .74, -.16, 1.06], [s * 1.12, -.14, .75], [s * 1.27, -.12, .1], [s * 1.2, -.2, -.35]]), .04, color));
+const GLASSES = {
+  round: () => { const c = hex('#7a4a2b'); return join([-1, 1].map(s => tube(t => onFace(s * .44 + .31 * sin(t * 2 * PI), -.2 + .33 * cos(t * 2 * PI), .1).p, .042, c, 48)),
+    tube(path([[-.14, -.16, 1.22], [0, -.1, 1.26], [.14, -.16, 1.22]]), .04, c), temples(c)); },
+  sun: () => { const c = hex('#1d1d2b'); return join([-1, 1].map(s => patch(s * .43, -.21, [.36, .29, .07], c, .13)),
+    tube(path([[-.7, .02, 1.14], [-.3, .02, 1.29], [.3, .02, 1.29], [.7, .02, 1.14]]), .05, c), temples(c)); }
+};
+const NECKS = {
+  scarf: k => { const c = ([x, y, z]) => (sin(Math.atan2(x, z) * 14) > .55 ? WHITE : hex('#2fae78')); return join(ring(-1, 1.17 * k, .17, c, -.06),
+    tube(path([[.42, -1.05, 1.05 * k], [.5, -1.28, 1.18 * k], [.56, -1.52, 1.14 * k]]), .15, ([, y]) => (y < -1.42 ? WHITE : hex('#2fae78')))); },
+  bow: k => { const z = 1.12 * k, c = hex('#e23f7a'); return join([-1, 1].map(s => tube(path([[0, -1.02, z], [s * .25, -1, z + .05], [s * .5, -.98, z - .04]]), v => .05 + .22 * smooth(0, .7, v) * (v > .9 ? sqrt(max(0, 1 - ((v - .9) / .1) ** 2)) : 1), c)),
+    ell([0, -1.02, z + .05], [.12, .13, .12], hex('#b82a5c'))); }
+};
+
+function model(look) {                      // список частей; face — при каком выражении видна
+  const {stage, head, eyes, neck} = look, hat = head || {egg: 'shell', legend: 'crown'}[stage];
+  const covered = hat && hat !== 'crown', parts = [], egg = stage === 'egg';
+  const add = (mesh, o = {}) => parts.push({mesh, pivot: [0, 0, 0], flame: 0, gloss: .5, glow: 0, ...o});
+  const hot = {flame: covered ? 0 : 1, glow: 1, gloss: .55};
+  add(lathe(covered ? HATTED : OPEN, flame, {nu: 72, nv: 72}), hot);
+  if (!covered) add(join(tube(path([[-.4, .75, -.1], [-.62, 1.1, -.1], [-.55, 1.5, -.05]]), v => .33 * (1 - v) ** .8, flame),
+    tube(path([[.42, .7, .05], [.66, .98, .05], [.7, 1.26, 0]]), v => .3 * (1 - v) ** .8, flame)), hot);
+  if (stage === 'adult' || stage === 'legend') for (const s of [-1, 1])
+    add(tube(path([[s * .95, -.1, -.1], [s * 1.32, .3, -.1], [s * 1.34, .75, -.1], [s * 1.52, 1.2, -.05]]), v => .4 * (1 - v) ** .75, flame), {...hot, flame: 1});
+  if (egg) add(lathe([[-1.62, 0], [-1.6, .55], [-1.42, 1.02], [-1.1, 1.3], [-.86, 1.38]], shell, {nu: 110, wave: (u, v) => v ** 4 * (zig(u, 11) * .3 - .15)}), {gloss: .3});
+  else for (const s of [-1, 1]) add(ell([s * .48, -1.46, .22], [.35, .18, .46], hex('#f0531f')), {gloss: .4});
+  if (!egg && stage !== 'baby') for (const s of [-1, 1])
+    add(join(tube(path([[s * 1.0, -.5, .15], [s * 1.28, -.64, .22], [s * 1.48, -.86, .28]]), v => .13 + .03 * v, hex('#f0531f')), ell([s * 1.49, -.88, .28], [.185, .185, .185], hex('#f0531f'))), {pivot: [s * 1.08, -.55, .15], arm: s});
+  for (const s of [-1, 1]) {
+    const [x, y] = [s * EYE[0], EYE[1]], pivot = onFace(x, y).p;
+    add(patch(x, y, [.175, .235, .09], INK, .01), {pivot, face: 'open', eye: 1, gloss: 1});
+    add(join(patch(x + .05, y + .09, [.07, .08, .03], WHITE, .1), patch(x - .06, y - .1, [.035, .04, .02], WHITE, .1)), {pivot, face: 'open', eye: 1, glint: 1, gloss: 0, glow: 1});
+    add(line(arc(x, y - .07, .19, .19)), {face: 'love'});
+    add(line(arc(x, y, .18, -.12)), {face: 'sleep'});
+    add(join(line([[x + s * .16, y + .14], [x - s * .14, y]]), line([[x - s * .14, y], [x + s * .16, y - .14]])), {face: 'ouch'});
+    add(patch(s * .8, -.5, [.17, .1, .03], hex('#ff7d86'), .0), {gloss: 0});
+  }
+  add(line(arc(0, -.52, .2, -.13)), {mouth: 'smile'});
+  add(join(patch(0, -.6, [.25, .2, .05], INK, .0), patch(0, -.69, [.15, .08, .04], hex('#ff7b86'), .03)), {mouth: 'laugh', gloss: .2, pivot: onFace(0, -.6).p});
+  add(patch(0, -.58, [.1, .13, .05], INK, .0), {mouth: 'o', gloss: .2, pivot: onFace(0, -.58).p});
+  if (hat) add(HATS[hat](), {gloss: hat === 'crown' ? 1 : .3});
+  if (eyes) add(GLASSES[eyes](), {gloss: 1});
+  if (neck) add(NECKS[neck](egg ? 1.2 : 1), {gloss: .2});
+  return parts;
+}
+
+// ---------- рисование ----------
+const canvas = $('c'), gl = canvas.getContext('webgl', {antialias: true, alpha: true, premultipliedAlpha: true});
+if (!gl) $('hint').textContent = 'Этот браузер не умеет рисовать объёмные фигуры';
+const VS = `attribute vec3 p,n,c;uniform vec3 uPivot,uMove,uSize;uniform float uTurn,uFlame,uTime,uBig,uYaw,uPitch,uRoll,uSquash,uLift;
+uniform vec2 uPos,uG,uD,uLag,uView;varying vec3 vN,vC;
+vec2 rot(vec2 v,float a){float s=sin(a),c=cos(a);return vec2(v.x*c-v.y*s,v.x*s+v.y*c);}
+vec3 warp(vec3 q){q=(q-uPivot)*uSize;q.xy=rot(q.xy,uTurn);q+=uPivot+uMove;
+float h=max(0.,q.y-.5)*uFlame;q.x+=h*h*(sin(uTime*3.1-q.y*2.4)*.09+.05);q.z+=h*h*cos(uTime*2.3-q.y*2.)*.05;q.xy+=uLag*h*h;
+float s=1.+uSquash;q.y=(q.y+1.62)*s-1.62;q.xz/=sqrt(s);q*=uBig;
+q.xz=rot(q.xz,-uYaw);q.yz=rot(q.yz,uPitch);q.xy=rot(q.xy,uRoll)+uPos;
+vec2 d=q.xy-uG;q.xy+=uD*exp(-dot(d,d)/1.15);return q;}
+void main(){vec3 a=abs(n.y)<.9?vec3(0,1,0):vec3(1,0,0),t=normalize(cross(n,a)),b=cross(n,t),w=warp(p);
+vN=cross(warp(p+t*.02)-w,warp(p+b*.02)-w);vC=c;float k=1.-w.z*.055;
+gl_Position=vec4(w.x*uView.x,(w.y-w.z*.1)*uView.y+uLift*k,-w.z*.12*k,k);}`;
+const FS = `precision mediump float;varying vec3 vN,vC;uniform float uGloss,uGlow;
+void main(){vec3 N=normalize(vN);N.z=abs(N.z);vec3 L=normalize(vec3(-.45,.75,.6));
+float d=dot(N,L)*.5+.5;d=smoothstep(.12,.95,d);
+vec3 shade=vC*mix(vec3(.62,.42,.5),vec3(.86,.55,.5),uGlow);vec3 col=mix(shade,vC*1.05,d);
+float rim=pow(1.-N.z,3.);col+=rim*mix(vec3(.1),vec3(.42,.24,.06),uGlow);
+vec3 H=normalize(L+vec3(0,0,1));float s=max(0.,dot(N,H));col=mix(col,vec3(1.,.98,.94),uGloss*min(1.,pow(s,70.)*.75+pow(s,14.)*.16));
+gl_FragColor=vec4(col,1.);}`;
+const SVS = `attribute vec2 a;uniform vec4 uR;varying vec2 v;void main(){v=a;gl_Position=vec4(uR.xy+a*uR.zw,.99,1.);}`;
+const SFS = `precision mediump float;varying vec2 v;uniform float uA;void main(){float d=length(v);gl_FragColor=vec4(0.,0.,0.,uA*(1.-smoothstep(.45,1.,d)));}`;
+const program = (v, f) => {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const {name} = gl.getActiveUniform(p, i); u[name] = gl.getUniformLocation(p, name); }
+  return {p, u};
+};
+const buffer = (data, kind = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(kind, b); gl.bufferData(kind, data, gl.STATIC_DRAW); return b; };
+const bind = (prog, name, b, size) => { const l = gl.getAttribLocation(prog.p, name); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 0, 0); };
+const main = program(VS, FS), dim = program(SVS, SFS), quad = buffer(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
+let parts = [];
+const look = {stage: 'egg', head: '', eyes: '', neck: '', back: ''};
+function rebuild() {
+  for (const p of parts) p.bufs.forEach(b => gl.deleteBuffer(b));
+  parts = model(look).map(({mesh, ...o}) => ({...o, count: mesh.idx.length,
+    bufs: [...['p', 'n', 'c'].map(k => buffer(new Float32Array(mesh[k]))), buffer(new Uint16Array(mesh.idx), gl.ELEMENT_ARRAY_BUFFER)]}));
+  $('back').innerHTML = BACKS[look.back];
+}
+
+// ---------- физика (1 единица ≈ половина ширины серийчика, пол на y = 0) ----------
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const s = {x: 0, y: 1.5, vx: 0, vy: 0, roll: 0, w: 0, dx: 0, dy: 0, dvx: 0, dvy: 0, sq: 0, sv: 0, yaw: 0, pitch: 0, lx: 0, ly: 0, gx: 0, gy: 0,
+  ground: true, held: false, stuck: false, px: 0, py: 0, t: 0, love: 0, ouch: 0, touched: 0, hop: 5, blink: 2, lookX: 0, lookY: 0, arm: 0};
+let W = 1, H = 1, U = 100, floor = 0;
+const big = () => STAGES[look.stage];
+const turn = (x, y, a) => [x * cos(a) - y * sin(a), x * sin(a) + y * cos(a)];
+const support = () => big() * hypot(cos(s.roll) * (cos(s.roll) > 0 ? -FOOT : 1.7), sin(s.roll) * 1.25);
+
+function step(dt) {
+  s.t += dt;
+  const [rx, ry] = turn(s.gx, s.gy, s.roll), B = big();
+  let ax = 0, ay = -24, tx = 0, ty = 0, spin = 0;
+  if (s.held) {
+    let ex = s.px - s.x - rx, ey = s.py - s.y - ry;
+    const l = hypot(ex, ey), lim = 1.05;
+    if (s.stuck && l > lim) { s.stuck = false; s.ground = false; }         // оторвался от пола
+    if (!s.stuck) { ax += 95 * ex - 9 * s.vx; ay += 95 * ey - 9 * s.vy; spin = (rx * (ay + 24) - ry * ax) * .55; }
+    const k = l > lim ? lim / l : 1; tx = ex * k; ty = ey * k;
+  }
+  // мягкое место, за которое тянут
+  const [k, c] = s.held ? [900, 38] : [250, 6.5];
+  s.dvx += (k * (tx - s.dx) - c * s.dvx) * dt; s.dvy += (k * (ty - s.dy) - c * s.dvy) * dt;
+  s.dx += s.dvx * dt; s.dy += s.dvy * dt;
+  if (!s.stuck || !s.held) {
+    s.vx = clamp(s.vx + ax * dt, -26, 26); s.vy = clamp(s.vy + ay * dt, -26, 26);
+    s.x += s.vx * dt; s.y += s.vy * dt;
+  } else s.vx = s.vy = 0;
+  const h = support();
+  if (s.y <= h) {
+    const hit = -s.vy; s.y = h;
+    if (hit > 1.5) { s.sv -= min(hit, 16) * .55; s.vy = hit * .32; if (hit > 13) s.ouch = s.t + .7; } else { s.vy = 0; s.ground = true; }
+    s.vx *= exp(-7 * dt);
+  } else if (s.y > h + .05) s.ground = false;
+  const side = max(.2, W / U / 2 - 1.15 * B), top = (H - (H - floor)) / U - 1.5 * B;
+  if (abs(s.x) > side) { const hit = abs(s.vx); s.x = clamp(s.x, -side, side); s.vx *= -.55; if (!s.held && hit > 5) { s.sv += hit * .12; s.w += -Math.sign(s.x) * hit * .2; if (hit > 14) s.ouch = s.t + .6; } }
+  if (s.y > top && s.vy > 0 && !s.held) s.vy *= -.4;
+  // поворот: в руке качается, на полу встаёт на ноги
+  const upright = Math.round(s.roll / (2 * PI)) * 2 * PI;
+  if (s.stuck && s.held) s.w += (-90 * (s.roll - upright + s.dx * .13) - 14 * s.w) * dt;
+  else if (s.ground && !s.held) s.w += (-70 * (s.roll - upright) - 10 * s.w) * dt;
+  else s.w += (spin - (s.held ? 3.2 : .8) * s.w) * dt;
+  s.w = clamp(s.w, -14, 14); s.roll += s.w * dt;
+  const sq = s.held && s.stuck ? clamp(s.dy * .16, -.2, .2) : clamp(-s.vy * .004, -.06, .06);
+  s.sv += (240 * (sq - s.sq) - 8 * s.sv) * dt; s.sq = clamp(s.sq + s.sv * dt, -.42, .5);
+  const ease = 1 - exp(-7 * dt);
+  s.lx += (clamp(-s.vx * .07, -.7, .7) - s.lx) * ease; s.ly += (clamp(-s.vy * .04, -.5, .35) - s.ly) * ease;
+  s.yaw += (clamp(s.lookX * .4 + s.vx * .05, -.8, .8) - s.yaw) * ease; s.pitch += (clamp(-s.lookY * .16, -.25, .25) - s.pitch) * ease;
+}
+function mood() {
+  const pull = hypot(s.px - s.x - turn(s.gx, s.gy, s.roll)[0], s.py - s.y - turn(s.gx, s.gy, s.roll)[1]);
+  if (s.t < s.ouch) return ['ouch', 'o'];
+  if (s.t < s.love) return ['love', 'laugh'];
+  if (s.held && (!s.stuck || pull > .3)) return ['open', s.stuck ? 'o' : 'laugh'];
+  if (!s.ground) return ['open', 'laugh'];
+  if (s.t - s.touched > 30) return ['sleep', 'o'];
+  return ['open', 'smile'];
+}
+
+function draw() {
+  const g = main.u, [eyes, mouth] = mood(), B = big();
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const up = max(0, s.y - support()), size = B * 1.35 * exp(-up * .12) * U * 2, fy = 2 * (H - floor) / H - 1;
+  gl.useProgram(dim.p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST);
+  bind(dim, 'a', quad, 2);
+  gl.uniform4f(dim.u.uR, s.x * U * 2 / W, fy, size / W, size * .2 / H); gl.uniform1f(dim.u.uA, .34 * exp(-up * .3)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.useProgram(main.p);
+  const [rx, ry] = turn(s.gx, s.gy, s.roll), breath = calm ? 0 : sin(s.t * 2.4) * .014;
+  gl.uniform2f(g.uView, 2 * U / W, 2 * U / H); gl.uniform1f(g.uLift, fy);
+  gl.uniform2f(g.uPos, s.x, s.y); gl.uniform2f(g.uG, s.x + rx, s.y + ry); gl.uniform2f(g.uD, s.dx, s.dy); gl.uniform2f(g.uLag, s.lx, s.ly);
+  for (const [n, v] of [['uTime', calm ? 0 : s.t], ['uBig', B], ['uYaw', s.yaw], ['uPitch', s.pitch], ['uRoll', s.roll], ['uSquash', s.sq + breath]]) gl.uniform1f(g[n], v);
+  const shut = s.blink < .14 ? max(.08, abs(s.blink - .07) / .07) : 1, wide = s.held && !s.stuck ? 1.12 : 1;
+  for (const p of parts) {
+    if (p.face && p.face !== eyes || p.mouth && p.mouth !== mouth) continue;
+    gl.uniform3fv(g.uPivot, p.pivot);
+    gl.uniform3f(g.uMove, ...(p.eye ? [s.lookX * (p.glint ? .06 : .035), s.lookY * (p.glint ? .05 : .03), 0] : [0, 0, 0]));
+    gl.uniform3f(g.uSize, p.eye ? wide : 1, p.eye ? shut * wide : 1, 1);
+    gl.uniform1f(g.uTurn, p.arm ? p.arm * (s.arm + (calm ? 0 : sin(s.t * (s.arm > 1 ? 19 : 2.4) + p.arm) * (s.arm > 1 ? .3 : .06))) : 0);
+    gl.uniform1f(g.uFlame, p.flame); gl.uniform1f(g.uGloss, p.gloss); gl.uniform1f(g.uGlow, p.glow);
+    bind(main, 'p', p.bufs[0], 3); bind(main, 'n', p.bufs[1], 3); bind(main, 'c', p.bufs[2], 3);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.bufs[3]); gl.drawElements(gl.TRIANGLES, p.count, gl.UNSIGNED_SHORT, 0);
+  }
+  for (const n of ['p', 'n', 'c']) gl.disableVertexAttribArray(gl.getAttribLocation(main.p, n));   // чтобы тень не споткнулась о чужие данные
+}
+function resize() {
+  const r = $('stage').getBoundingClientRect(), d = min(devicePixelRatio || 1, 2);
+  W = max(1, r.width); H = max(1, r.height); U = min(W / 5.2, H / 6.4); floor = H - max(34, H * .1);
+  canvas.width = W * d; canvas.height = H * d; gl.viewport(0, 0, canvas.width, canvas.height);
+}
+let last = 0;
+function frame(now) {
+  let dt = min(.05, (now - last) / 1000); last = now;
+  advance(dt); draw(); requestAnimationFrame(frame);
+}
+function advance(dt) {
+  for (let i = 0, n = Math.ceil(dt * 300); i < n; i++) step(dt / n);
+  s.blink -= dt; if (s.blink < 0) s.blink = 1.6 + Math.random() * 3.5;
+  const busy = s.held || s.t < s.love || !s.ground;
+  s.arm += ((s.held && !s.stuck ? 1.9 : s.t < s.love || !s.ground ? 1.5 : 0) - s.arm) * (1 - exp(-10 * dt));
+  if (!calm && !busy && s.t > s.hop && s.t - s.touched < 28) { s.vy = 5 + Math.random() * 2; s.sv += 1.2; s.hop = s.t + 5 + Math.random() * 6; if (s.t - s.pointed > 3) s.lookX = Math.random() * 2 - 1; }
+}
+
+// ---------- пальцы и мышь ----------
+let finger = null, start = null, rub = {dir: 0, n: 0, t: 0, x: 0, y: 0};
+s.pointed = -9;
+const place = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left - W / 2) / U, (floor - e.clientY + r.top) / U]; };
+const over = ([x, y]) => { const [a, b] = turn(x - s.x, y - s.y, -s.roll).map(v => v / big()); return b > -1.75 && b < 2.1 && abs(a) < max(.45, radius(clamp(b, -1.2, 2))) + .22; };
+const hearts = (e, n) => { const r = canvas.getBoundingClientRect(); for (let i = 0; i < n; i++) {
+  const h = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); h.setAttribute('viewBox', '-40 -20 80 76'); h.setAttribute('class', 'heart');
+  h.innerHTML = '<path d="M0,10 C-6,-14 -36,-12 -34,10 C-33,28 -10,36 0,50 C10,36 33,28 34,10 C36,-12 6,-14 0,10 Z" fill="#ff4d72" stroke="#fff" stroke-width="5"/>';
+  h.style.cssText = `left:${e.clientX - r.left + (Math.random() - .5) * 90}px;top:${e.clientY - r.top + (Math.random() - .5) * 40}px;--x:${(Math.random() - .5) * 90}px;animation-delay:${i * 90}ms`;
+  h.addEventListener('animationend', () => h.remove()); $('stage').append(h); } };
+canvas.addEventListener('pointerdown', e => {
+  const p = place(e); if (finger !== null || !over(p)) return;
+  finger = e.pointerId; canvas.setPointerCapture(finger); canvas.className = 'held'; e.preventDefault();
+  [s.px, s.py] = p; [s.gx, s.gy] = turn(p[0] - s.x, p[1] - s.y, -s.roll);
+  s.held = true; s.stuck = s.ground && abs(sin(s.roll)) < .3 && cos(s.roll) > 0; s.touched = s.t;
+  start = {x: e.clientX, y: e.clientY, t: performance.now(), far: 0}; rub = {dir: 0, n: 0, t: s.t, x: e.clientX, y: e.clientY};
+  $('hint').className = 'off';
+});
+canvas.addEventListener('pointermove', e => {
+  const p = place(e);
+  s.lookX = clamp((p[0] - s.x) / 2.2, -1, 1); s.lookY = clamp((p[1] - s.y) / 2.2, -1, 1); s.pointed = s.t;
+  if (e.pointerId !== finger) { if (finger === null) canvas.className = over(p) ? 'near' : ''; return; }
+  [s.px, s.py] = p; s.touched = s.t; start.far = max(start.far, hypot(e.clientX - start.x, e.clientY - start.y));
+  const mx = e.clientX - rub.x;                          // гладим: водим туда-сюда по серийчику
+  if (abs(mx) > 12) {
+    const dir = Math.sign(mx); if (dir !== rub.dir) { rub.n = s.t - rub.t < .6 ? rub.n + 1 : 0; rub.t = s.t; }
+    rub.dir = dir; rub.x = e.clientX;
+    if (rub.n >= 3 && s.stuck) { rub.n = 1; s.love = s.t + 1.6; hearts(e, 3); }
+  }
+});
+const drop = e => {
+  if (e.pointerId !== finger) return;
+  finger = null; s.held = false; s.touched = s.t; canvas.className = ''; s.hop = s.t + 4;
+  if (e.type === 'pointerup' && start.far < 8 && performance.now() - start.t < 300) {   // просто ткнули
+    s.sv -= 5; s.love = s.t + 1; if (s.ground) { s.vy = 7; s.ground = false; } hearts(e, 2);
+  }
+};
+canvas.addEventListener('pointerup', drop); canvas.addEventListener('pointercancel', drop);
+
+// ---------- выбор облика ----------
+const MENU = {
+  stage: ['Облик', {egg: 'Яйцо', baby: 'Малыш', kid: 'Подросток', adult: 'Взрослый', legend: 'Легенда'}],
+  head: ['Шапка', {'': 'Без шапки', santa: 'Новогодняя', cap: 'Кепка', party: 'Колпак'}],
+  eyes: ['Очки', {'': 'Без очков', round: 'Круглые', sun: 'Тёмные'}],
+  neck: ['На шею', {'': 'Ничего', scarf: 'Шарф', bow: 'Бабочка'}],
+  back: ['Фон', {'': 'Простой', tree: 'Ёлка', beach: 'Пляж', space: 'Космос'}]
+};
+let tab = 'stage';
+const buttons = (id, list, now, pick) => $(id).replaceChildren(...list.map(([key, title]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.id = `${id}-${key || 'none'}`; b.textContent = title; b.setAttribute('aria-pressed', key === now);
+  b.onclick = () => { pick(key); menu(); $(b.id).focus({preventScroll: true}); }; return b;
+}));
+function menu() {
+  buttons('tabs', Object.entries(MENU).map(([k, v]) => [k, v[0]]), tab, k => tab = k);
+  buttons('items', Object.entries(MENU[tab][1]), look[tab], k => { look[tab] = k; rebuild(); s.sv += 3; s.touched = s.t; s.love = s.t + .8; if (s.ground) s.y = support(); });
+}
+menu(); rebuild(); resize(); s.y = support();
+new ResizeObserver(resize).observe($('stage'));
+window.toy = {s, look, rebuild, advance, draw, parts: () => parts};
+requestAnimationFrame(t => { last = t; frame(t); });
+}
+</script>
+</body>
+</html>
