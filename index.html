@@ -18,6 +18,8 @@ canvas.near{cursor:grab}canvas.held{cursor:grabbing}
 #hint.off{opacity:0}
 .heart{position:absolute;width:30px;margin:-15px;pointer-events:none;animation:up 1.1s ease-out forwards}
 @keyframes up{0%{transform:scale(.2)}25%{transform:translateY(-20px) scale(1.1)}100%{transform:translate(var(--x),-130px) scale(.9);opacity:0}}
+.word{position:absolute;margin:0;font-weight:800;color:#fff;text-shadow:0 1px 6px #0007;pointer-events:none;animation:drift 2s ease-out forwards}
+@keyframes drift{0%{transform:scale(.3);opacity:0}20%{opacity:1}100%{transform:translate(var(--x),-90px) scale(1);opacity:0}}
 body.real nav{display:none}
 nav{background:#fff;padding:10px 0 max(12px,env(safe-area-inset-bottom))}
 nav div{display:flex;gap:8px;overflow-x:auto;padding:4px max(16px,calc(50vw - 340px));scrollbar-width:none}
@@ -107,6 +109,9 @@ const patch = (x, y, size, color, lift = 0) => { const f = onFace(x, y, lift); r
 const arc = (x, y, w, h) => [0, 1, 2, 3, 4, 5, 6].map(i => { const a = i / 3 - 1; return [x + a * w, y + h * (1 - a * a)]; });   // дуга: h > 0 — горкой
 const line = (pts, r = .042, color = INK) => tube(t => { const [x, y] = curve(pts, t); return onFace(x, y, .02).p; }, v => r * sqrt(max(0, 1 - (2 * v - 1) ** 8)), color, 22, 10);
 
+const spiral = (x, y, a) => { const p = []; for (let i = 0; i <= 26; i++) { const k = i / 26, b = a + k * 4.2 * PI; p.push(onFace(x + cos(b) * k * .21, y + sin(b) * k * .23, .03).p); } return tube(path(p), .032, INK, 72, 8); };
+const star = size => grid(40, 10, (u, v) => { const a = u * 2 * PI, k = sin(v * PI) * size * (1 + .32 * cos(5 * a)); return [sin(a) * k, cos(a) * k, cos(v * PI) * size * .45]; }, hex('#ffd034'));
+
 const INK = hex('#43202b'), WHITE = [1, 1, 1], EYE = [.43, -.2], STAGES = {egg: .92, baby: .8, kid: .95, adult: 1.08, legend: 1.12};
 const flame = ([x, y, z]) => {
   const t = clamp((y + 1.5) / 3.4, 0, 1);
@@ -114,6 +119,7 @@ const flame = ([x, y, z]) => {
   const b = z > 0 ? 1 - smooth(.72, 1.05, hypot(x / .82, (y + .78) / .78)) : 0;
   return blend(base, hex('#ffe59c'), b * .9);
 };
+const SPIN = 8;                            // кадров в закрученных глазах
 const zig = (u, n) => abs((u * n % 1 + 1) % 1 * 2 - 1);
 const shell = ([x, y, z]) => blend(hex('#fff3dd'), hex('#ffc48f'), smooth(.36, .5, sin(x * 5.1 + 1) * sin(y * 6.3) * sin(z * 4.7 + 2)));
 
@@ -163,11 +169,14 @@ function model(look) {                      // список частей; face �
     add(line(arc(x, y - .07, .19, .19)), {face: 'love'});
     add(line(arc(x, y, .18, -.12)), {face: 'sleep'});
     add(join(line([[x + s * .16, y + .14], [x - s * .14, y]]), line([[x - s * .14, y], [x + s * .16, y - .14]])), {face: 'ouch'});
+    for (let i = 0; i < SPIN; i++) add(spiral(x, y, -s * i / SPIN * 2 * PI), {face: 'dizzy', frame: i});
     add(patch(s * .8, -.5, [.17, .1, .03], hex('#ff7d86'), .0), {gloss: 0});
   }
   add(line(arc(0, -.52, .2, -.13)), {mouth: 'smile'});
   add(join(patch(0, -.6, [.25, .2, .05], INK, .0), patch(0, -.69, [.15, .08, .04], hex('#ff7b86'), .03)), {mouth: 'laugh', gloss: .2, pivot: onFace(0, -.6).p});
   add(patch(0, -.58, [.1, .13, .05], INK, .0), {mouth: 'o', gloss: .2, pivot: onFace(0, -.58).p});
+  add(join(patch(0, -.62, [.25, .29, .07], INK, .0), patch(0, -.76, [.16, .11, .05], hex('#ff7b86'), .045)), {mouth: 'yawn', gloss: .2, pivot: onFace(0, -.58).p});
+  for (let i = 0; i < 4; i++) add(star(.15), {face: 'dizzy', orbit: i / 4 * 2 * PI + .01, glow: 1, gloss: .3});
   if (hat) add(HATS[hat](), {gloss: hat === 'crown' ? 1 : .3});
   if (eyes) add(GLASSES[eyes](), {gloss: 1});
   if (neck) add(NECKS[neck](egg ? 1.2 : 1), {gloss: .2});
@@ -223,11 +232,21 @@ function rebuild() {
 // ---------- физика (1 единица ≈ половина ширины серийчика, пол на y = 0) ----------
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const s = {x: 0, y: 1.5, vx: 0, vy: 0, roll: 0, w: 0, dx: 0, dy: 0, dvx: 0, dvy: 0, sq: 0, sv: 0, yaw: 0, pitch: 0, lx: 0, ly: 0, gx: 0, gy: 0,
-  ground: true, held: false, stuck: false, px: 0, py: 0, t: 0, love: 0, ouch: 0, touched: 0, hop: 5, blink: 2, lookX: 0, lookY: 0, arm: 0};
+  ground: true, held: false, stuck: false, px: 0, py: 0, t: 0, love: 0, ouch: 0, touched: 0, hop: 5, blink: 2, lookX: 0, lookY: 0, arm: 0,
+  dizzy: 0, tickle: 0, stretch: -9, woken: false, thrown: false, snore: 0, taps: 0, tapped: -9, notch: 0};
 let W = 1, H = 1, U = 100, floor = 0;
 const big = () => STAGES[look.stage];
 const turn = (x, y, a) => [x * cos(a) - y * sin(a), x * sin(a) + y * cos(a)];
 const support = () => big() * hypot(cos(s.roll) * (cos(s.roll) > 0 ? -FOOT : 1.7), sin(s.roll) * 1.25);
+
+// Зевок, сон, потягивание, головокружение и щекотка: каждая возвращает силу от 0 до 1.
+const bump = (x, a, b) => smooth(a, a + .5, x) * (1 - smooth(b - .5, b, x));
+const idle = () => s.held || !s.ground ? 0 : s.t - s.touched;                 // сколько секунд его не трогали
+const asleep = () => idle() > 30;
+const yawning = () => max(bump(idle(), 22, 24.4), bump(idle(), 27, 29.6));
+const stretching = () => s.held ? 0 : bump(s.t - s.stretch, 0, 1.8);
+const fading = until => smooth(0, .5, until - s.t);
+const dizzyFor = sec => { s.dizzy = max(s.dizzy, s.t + sec); };
 
 function step(dt) {
   s.t += dt;
@@ -236,7 +255,7 @@ function step(dt) {
   if (s.held) {
     let ex = s.px - s.x - rx, ey = s.py - s.y - ry;
     const l = hypot(ex, ey), lim = 1.05;
-    if (s.stuck && l > lim) { s.stuck = false; s.ground = false; }         // оторвался от пола
+    if (s.stuck && l > lim) { s.stuck = false; s.ground = false; buzz('medium'); }         // оторвался от пола
     if (!s.stuck) { ax += 95 * ex - 9 * s.vx; ay += 95 * ey - 9 * s.vy; spin = (rx * (ay + 24) - ry * ax) * .55; }
     const k = l > lim ? lim / l : 1; tx = ex * k; ty = ey * k;
   }
@@ -251,11 +270,11 @@ function step(dt) {
   const h = support();
   if (s.y <= h) {
     const hit = -s.vy; s.y = h;
-    if (hit > 1.5) { s.sv -= min(hit, 16) * .55; s.vy = hit * .32; if (hit > 13) s.ouch = s.t + .7; } else { s.vy = 0; s.ground = true; }
+    if (hit > 1.5) { s.sv -= min(hit, 16) * .55; s.vy = hit * .32; if (hit > 13) { s.ouch = s.t + .7; dizzyFor(3.6); } if (s.thrown) buzz(hit > 13 ? 'heavy' : hit > 6 ? 'medium' : 'light'); } else { s.vy = 0; s.ground = true; if (!s.held) s.thrown = false; }
     s.vx *= exp(-7 * dt);
   } else if (s.y > h + .05) s.ground = false;
   const side = max(.2, W / U / 2 - 1.15 * B), top = (H - (H - floor)) / U - 1.5 * B;
-  if (abs(s.x) > side) { const hit = abs(s.vx); s.x = clamp(s.x, -side, side); s.vx *= -.55; if (!s.held && hit > 5) { s.sv += hit * .12; s.w += -Math.sign(s.x) * hit * .2; if (hit > 14) s.ouch = s.t + .6; } }
+  if (abs(s.x) > side) { const hit = abs(s.vx); s.x = clamp(s.x, -side, side); s.vx *= -.55; if (!s.held && hit > 5) { s.sv += hit * .12; s.w += -Math.sign(s.x) * hit * .2; if (hit > 14) { s.ouch = s.t + .6; dizzyFor(3.6); } buzz(hit > 14 ? 'heavy' : 'medium'); } }
   if (s.y > top && s.vy > 0 && !s.held) s.vy *= -.4;
   // поворот: в руке качается, на полу встаёт на ноги
   const upright = Math.round(s.roll / (2 * PI)) * 2 * PI;
@@ -263,19 +282,21 @@ function step(dt) {
   else if (s.ground && !s.held) s.w += (-70 * (s.roll - upright) - 10 * s.w) * dt;
   else s.w += (spin - (s.held ? 3.2 : .8) * s.w) * dt;
   s.w = clamp(s.w, -14, 14); s.roll += s.w * dt;
-  const sq = s.held && s.stuck ? clamp(s.dy * .16, -.2, .2) : clamp(-s.vy * .004, -.06, .06);
+  const sq = s.held && s.stuck ? clamp(s.dy * .16, -.2, .2) : clamp(-s.vy * .004, -.06, .06) + yawning() * .13 + stretching() * .3 - (asleep() ? .06 : 0);
   s.sv += (240 * (sq - s.sq) - 8 * s.sv) * dt; s.sq = clamp(s.sq + s.sv * dt, -.42, .5);
   const ease = 1 - exp(-7 * dt);
   s.lx += (clamp(-s.vx * .07, -.7, .7) - s.lx) * ease; s.ly += (clamp(-s.vy * .04, -.5, .35) - s.ly) * ease;
-  s.yaw += (clamp(s.lookX * .4 + s.vx * .05, -.8, .8) - s.yaw) * ease; s.pitch += (clamp(-s.lookY * .16, -.25, .25) - s.pitch) * ease;
+  s.yaw += (clamp(s.lookX * .4 + s.vx * .05, -.8, .8) - s.yaw) * ease; s.pitch += (clamp(-s.lookY * .16, -.25, .25) - max(yawning(), stretching()) * .22 + (asleep() ? .12 : 0) - s.pitch) * ease;
 }
 function mood() {
   const pull = hypot(s.px - s.x - turn(s.gx, s.gy, s.roll)[0], s.py - s.y - turn(s.gx, s.gy, s.roll)[1]);
   if (s.t < s.ouch) return ['ouch', 'o'];
-  if (s.t < s.love) return ['love', 'laugh'];
+  if (s.t < max(s.love, s.tickle)) return ['love', 'laugh'];
+  if (s.t < s.dizzy) return ['dizzy', 'o'];
   if (s.held && (!s.stuck || pull > .3)) return ['open', s.stuck ? 'o' : 'laugh'];
   if (!s.ground) return ['open', 'laugh'];
-  if (s.t - s.touched > 30) return ['sleep', 'o'];
+  if (max(yawning(), stretching()) > .05) return ['sleep', 'yawn'];
+  if (asleep()) return ['sleep', 'o'];
   return ['open', 'smile'];
 }
 
@@ -287,17 +308,23 @@ function draw() {
   bind(dim, 'a', quad, 2);
   gl.uniform4f(dim.u.uR, s.x * U * 2 / W, fy, size / W, size * .2 / H); gl.uniform1f(dim.u.uA, .34 * exp(-up * .3)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.useProgram(main.p);
-  const [rx, ry] = turn(s.gx, s.gy, s.roll), breath = calm ? 0 : sin(s.t * 2.4) * .014;
+  const [rx, ry] = turn(s.gx, s.gy, s.roll), nap = smooth(30, 32, idle()), breath = calm ? 0 : mix(sin(s.t * 2.4) * .014, sin(s.t * 1.5) * .035, nap);
+  const giggle = calm ? 0 : fading(s.tickle), swim = calm ? 0 : fading(s.dizzy), gape = max(yawning(), stretching());
+  const sway = sin(s.t * 24) * .05 * giggle + (s.ground ? sin(s.t * 4.2) * .13 * swim : 0), foot = FOOT * B * sin(sway);   // качается, а ноги стоят на месте
   gl.uniform2f(g.uView, 2 * U / W, 2 * U / H); gl.uniform1f(g.uLift, fy);
-  gl.uniform2f(g.uPos, s.x, s.y); gl.uniform2f(g.uG, s.x + rx, s.y + ry); gl.uniform2f(g.uD, s.dx, s.dy); gl.uniform2f(g.uLag, s.lx, s.ly);
-  for (const [n, v] of [['uTime', calm ? 0 : s.t], ['uBig', B], ['uYaw', s.yaw], ['uPitch', s.pitch], ['uRoll', s.roll], ['uSquash', s.sq + breath]]) gl.uniform1f(g[n], v);
-  const shut = s.blink < .14 ? max(.08, abs(s.blink - .07) / .07) : 1, wide = s.held && !s.stuck ? 1.12 : 1;
+  gl.uniform2f(g.uPos, s.x + foot, s.y); gl.uniform2f(g.uG, s.x + rx, s.y + ry); gl.uniform2f(g.uD, s.dx, s.dy); gl.uniform2f(g.uLag, s.lx, s.ly);
+  for (const [n, v] of [['uTime', calm ? 0 : s.t], ['uBig', B], ['uYaw', s.yaw + cos(s.t * 4.2) * .25 * swim], ['uPitch', s.pitch], ['uRoll', s.roll + sway], ['uSquash', s.sq + breath + sin(s.t * 31) * .03 * giggle]]) gl.uniform1f(g[n], v);
+  const shut = s.blink < .14 ? max(.08, abs(s.blink - .07) / .07) : 1, wide = s.held && !s.stuck ? 1.12 : 1, heavy = 1 - .55 * smooth(24, 26.5, idle());   // перед сном веки тяжелеют
+  const wave = s.arm > 1 && !stretching();
   for (const p of parts) {
     if (p.face && p.face !== eyes || p.mouth && p.mouth !== mouth) continue;
+    if (p.frame !== undefined && p.frame !== Math.floor(calm ? 0 : s.t * 11) % SPIN) continue;
     gl.uniform3fv(g.uPivot, p.pivot);
-    gl.uniform3f(g.uMove, ...(p.eye ? [s.lookX * (p.glint ? .06 : .035), s.lookY * (p.glint ? .05 : .03), 0] : [0, 0, 0]));
-    gl.uniform3f(g.uSize, p.eye ? wide : 1, p.eye ? shut * wide : 1, 1);
-    gl.uniform1f(g.uTurn, p.arm ? p.arm * (s.arm + (calm ? 0 : sin(s.t * (s.arm > 1 ? 19 : 2.4) + p.arm) * (s.arm > 1 ? .3 : .06))) : 0);
+    const a = p.orbit && p.orbit + (calm ? 0 : s.t * 3.4);
+    gl.uniform3f(g.uMove, ...(p.orbit ? [sin(a) * 1.5, 1.2 + sin(a * 2) * .08, cos(a) * 1.3] : p.eye ? [s.lookX * (p.glint ? .06 : .035), s.lookY * (p.glint ? .05 : .03), 0] : [0, 0, 0]));
+    if (p.mouth === 'yawn') gl.uniform3f(g.uSize, mix(.55, 1, gape), max(.15, gape), 1);
+    else gl.uniform3f(g.uSize, p.eye ? wide : 1, p.eye ? min(shut, heavy) * wide : 1, 1);
+    gl.uniform1f(g.uTurn, p.arm ? p.arm * (s.arm + (calm ? 0 : sin(s.t * (wave ? 19 : 2.4) + p.arm) * (wave ? .3 : .06))) : 0);
     gl.uniform1f(g.uFlame, p.flame); gl.uniform1f(g.uGloss, p.gloss); gl.uniform1f(g.uGlow, p.glow);
     bind(main, 'p', p.bufs[0], 3); bind(main, 'n', p.bufs[1], 3); bind(main, 'c', p.bufs[2], 3);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.bufs[3]); gl.drawElements(gl.TRIANGLES, p.count, gl.UNSIGNED_SHORT, 0);
@@ -318,9 +345,16 @@ function advance(dt) {
   for (let i = 0, n = Math.ceil(dt * 300); i < n; i++) step(dt / n);
   s.blink -= dt; if (s.blink < 0) s.blink = 1.6 + Math.random() * 3.5;
   const busy = s.held || s.t < s.love || !s.ground;
-  s.arm += ((s.held && !s.stuck ? 1.9 : s.t < s.love || !s.ground ? 1.5 : 0) - s.arm) * (1 - exp(-10 * dt));
-  if (!calm && !busy && s.t > s.hop && s.t - s.touched < 28) { s.vy = 5 + Math.random() * 2; s.sv += 1.2; s.hop = s.t + 5 + Math.random() * 6; if (s.t - s.pointed > 3) s.lookX = Math.random() * 2 - 1; }
+  s.arm += ((s.held && !s.stuck ? 1.9 : stretching() > .05 ? 1.35 : s.t < s.love || !s.ground ? 1.5 : yawning() * .8) - s.arm) * (1 - exp(-10 * dt));
+  if (!calm && !busy && s.t > s.hop && s.t > s.dizzy && stretching() === 0 && s.t - s.touched < 20) { s.vy = 5 + Math.random() * 2; s.sv += 1.2; s.hop = s.t + 5 + Math.random() * 6; if (s.t - s.pointed > 3) s.lookX = Math.random() * 2 - 1; }
+  if (s.woken && s.ground && !s.held) { s.woken = false; s.stretch = s.t; s.hop = s.t + 2; }   // разбудили: сначала потянуться
+  if (!calm && asleep() && s.t > s.snore) { s.snore = s.t + 1.5; word('z', 26 + Math.random() * 16, 30); }
 }
+const word = (text, size, x) => {          // буковки, которые всплывают у головы
+  const p = document.createElement('p'); p.className = 'word'; p.textContent = text;
+  p.style.cssText = `left:${clamp(W / 2 + (s.x + .85 * big()) * U, 8, W - 90)}px;top:${max(10, floor - (s.y + .9 * big()) * U)}px;font-size:${size}px;--x:${x}px`;
+  p.addEventListener('animationend', () => p.remove()); $('stage').append(p);
+};
 
 // ---------- пальцы и мышь ----------
 let finger = null, start = null, rub = {dir: 0, n: 0, t: 0, x: 0, y: 0};
@@ -332,10 +366,13 @@ const hearts = (e, n) => { const r = canvas.getBoundingClientRect(); for (let i 
   h.innerHTML = '<path d="M0,10 C-6,-14 -36,-12 -34,10 C-33,28 -10,36 0,50 C10,36 33,28 34,10 C36,-12 6,-14 0,10 Z" fill="#ff4d72" stroke="#fff" stroke-width="5"/>';
   h.style.cssText = `left:${e.clientX - r.left + (Math.random() - .5) * 90}px;top:${e.clientY - r.top + (Math.random() - .5) * 40}px;--x:${(Math.random() - .5) * 90}px;animation-delay:${i * 90}ms`;
   h.addEventListener('animationend', () => h.remove()); $('stage').append(h); } };
+const tickle = () => { if (s.t > s.tickle - .7) word('хи-хи', 24, (Math.random() - .3) * 50); s.tickle = s.t + 1.5; s.love = s.t + 1.5; buzz('soft'); };
 canvas.addEventListener('pointerdown', e => {
   const p = place(e); if (finger !== null || !over(p)) return;
   finger = e.pointerId; canvas.setPointerCapture(finger); canvas.className = 'held'; e.preventDefault();
   [s.px, s.py] = p; [s.gx, s.gy] = turn(p[0] - s.x, p[1] - s.y, -s.roll);
+  if (asleep()) s.woken = true;
+  s.stretch = -9; s.notch = 0; buzz('light');
   s.held = true; s.stuck = s.ground && abs(sin(s.roll)) < .3 && cos(s.roll) > 0; s.touched = s.t;
   start = {x: e.clientX, y: e.clientY, t: performance.now(), far: 0}; rub = {dir: 0, n: 0, t: s.t, x: e.clientX, y: e.clientY};
   $('hint').className = 'off';
@@ -345,17 +382,26 @@ canvas.addEventListener('pointermove', e => {
   s.lookX = clamp((p[0] - s.x) / 2.2, -1, 1); s.lookY = clamp((p[1] - s.y) / 2.2, -1, 1); s.pointed = s.t;
   if (e.pointerId !== finger) { if (finger === null) canvas.className = over(p) ? 'near' : ''; return; }
   [s.px, s.py] = p; s.touched = s.t; start.far = max(start.far, hypot(e.clientX - start.x, e.clientY - start.y));
+  const notch = Math.floor(hypot(s.px - s.x - s.gx, s.py - s.y - s.gy) / .3);          // тянется — телефон мелко пощёлкивает
+  if (s.stuck && notch !== s.notch) { s.notch = notch; buzz('tick'); }
   const mx = e.clientX - rub.x;                          // гладим: водим туда-сюда по серийчику
   if (abs(mx) > 12) {
     const dir = Math.sign(mx); if (dir !== rub.dir) { rub.n = s.t - rub.t < .6 ? rub.n + 1 : 0; rub.t = s.t; }
     rub.dir = dir; rub.x = e.clientX;
-    if (rub.n >= 3 && s.stuck) { rub.n = 1; s.love = s.t + 1.6; hearts(e, 3); }
+    if (rub.n >= 3 && s.stuck) {
+      rub.n = 1;
+      if (s.gy / big() < -.65) tickle(); else { s.love = s.t + 1.6; hearts(e, 3); buzz('soft'); }      // пузико щекотно, выше — приятно
+    } else if (rub.n >= 6 && !s.stuck) { rub.n = 3; dizzyFor(3); }                                        // затрясли
   }
 });
 const drop = e => {
   if (e.pointerId !== finger) return;
-  finger = null; s.held = false; s.touched = s.t; canvas.className = ''; s.hop = s.t + 4;
+  finger = null; s.held = false; s.touched = s.t; canvas.className = ''; s.hop = s.t + 4; s.thrown = !s.stuck;
+  if (s.t < s.dizzy) dizzyFor(2.6);
   if (e.type === 'pointerup' && start.far < 8 && performance.now() - start.t < 300) {   // просто ткнули
+    s.taps = s.t - s.tapped < .8 ? s.taps + 1 : 1; s.tapped = s.t;
+    if (s.woken) return;
+    if (s.taps > 2) return tickle();                                                     // тыкают без остановки — щекотно
     s.sv -= 5; s.love = s.t + 1; if (s.ground) { s.vy = 7; s.ground = false; } hearts(e, 2);
   }
 };
@@ -392,6 +438,13 @@ const tell = (eventType, eventData = {}) => {
     else if (window.external && 'notify' in window.external) window.external.notify(JSON.stringify({eventType, eventData}));
     else if (window.parent !== window) window.parent.postMessage(JSON.stringify({eventType, eventData}), '*');
   } catch (e) { /* старый Telegram: окно просто останется с обычными жестами */ }
+};
+// Лёгкая вибрация. В Telegram — его собственная, в обычном браузере — если телефон умеет.
+let buzzed = 0;
+const buzz = kind => {
+  const now = performance.now(); if (now - buzzed < 50 && kind !== 'heavy') return; buzzed = now;
+  tell('web_app_trigger_haptic_feedback', kind === 'tick' ? {type: 'selection_change'} : {type: 'impact', impact_style: kind});
+  if (!window.TelegramWebviewProxy && navigator.vibrate) navigator.vibrate({tick: 4, soft: 8, light: 8, medium: 15, heavy: 30}[kind]);
 };
 tell('web_app_setup_swipe_behavior', {allow_vertical_swipe: false});
 menu(); rebuild(); resize(); s.y = support();
